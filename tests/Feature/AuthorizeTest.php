@@ -85,7 +85,9 @@ it('hides a catalog tool from search_tools and refuses it in execute_tools for a
 
     expect($search['tools'])->toBe([])
         ->and($execute['isError'])->toBeTrue()
-        ->and(toolSearchOutput($execute)['results'][0]['content'][0]['text'])->toBe('Tool [issue-refund] is not available.');
+        ->and(toolSearchOutput($execute)['results'][0]['content'][0]['text'])
+        // The first is laravel/mcp up to 1.4; later versions answer as they do for an unknown tool.
+        ->toBeIn(['Tool [issue-refund] is not available.', 'Tool [issue-refund] was not found in the catalog.']);
     Event::assertNotDispatched(InvokingTool::class);
 })->with('guards');
 

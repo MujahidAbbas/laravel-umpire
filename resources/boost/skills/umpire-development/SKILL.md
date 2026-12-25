@@ -44,7 +44,7 @@ class IssueRefundTool extends Tool
 - Arguments after the ability go to the Gate as with the `can` middleware. A class name selects a policy: `#[Authorize('export', Ticket::class)]` calls `TicketPolicy::export($user)`.
 - Repeat the attribute to require several abilities; all must pass. Attributes on parent classes apply to subclasses.
 - A guest is denied unless the gate or policy accepts a nullable user.
-- A denied user does not see the tool in `tools/list` or `search_tools`. A direct call fails with JSON-RPC `-32602` `Tool [issue-refund-tool] not found.`; through `execute_tools` it is an error result `Tool [issue-refund-tool] is not available.`
+- A denied user does not see the tool in `tools/list` or `search_tools`. A direct call fails with JSON-RPC `-32602` `Tool [issue-refund-tool] not found.`; through `execute_tools` it is an error result `Tool [issue-refund-tool] is not available.` (after laravel/mcp 1.4: `Tool [issue-refund-tool] was not found in the catalog.`)
 - Do not add a `shouldRegister()` to a tool, resource, prompt or skill with `#[Authorize]`. Umpire compares the method with the trait's and throws `AuthorizationNotEnforced` on every request to that server when they differ. If a class needs custom logic, remove `#[Authorize]` and check the Gate in your own `shouldRegister()`.
 - The same attribute and trait protect a resource, a resource template or a prompt. A denied user does not see it in `resources/list`, `resources/templates/list` or `prompts/list`. `resources/read` fails with JSON-RPC `-32602` `Resource [<uri>] not found.`, naming the URI the client asked for, and `prompts/get` with `Prompt [<name>] not found.`. Tool-call events and the audit table cover tools only.
 - They also protect a skill (laravel/mcp 1.3 or later) written as a class that extends `Laravel\Mcp\Server\Skill`. A denied user does not see it in `skills/list` or `resources/list`, and `skills/get` and `resources/read` fail with `-32602`, supporting files included. A skill registered by its folder or built with `Skill::make()` has no class for the attribute and is readable by every user, so write a class to protect it.
@@ -88,7 +88,7 @@ ToolCall::query()->where('tool', 'issue-refund-tool')->where('created_at', '>=',
 
 ## Purge abandoned client registrations
 
-Umpire records each client created through laravel/mcp's `mcp.oauth.register` route. `mcp:purge-clients --unused` lists recorded clients older than `--older-than` (default `24h`, minimum `1h`, digits plus `m`, `h` or `d`) that have no access tokens left and no login in progress (an auth code that is neither revoked nor expired; Passport's expire after ten minutes); `--force` deletes them with their auth codes. It never touches clients Umpire did not record.
+Umpire records each client created through laravel/mcp's `mcp.oauth.register` route. `mcp:purge-clients --unused` lists recorded clients older than `--older-than` (default `24h`, minimum `1h`, digits plus `m`, `h` or `d`) that have no access tokens left and no login in progress (an auth code that is neither revoked nor expired; Passport's expire after ten minutes); `--force` deletes them with their auth codes. It never touches clients Umpire did not record. After laravel/mcp 1.4 (with Passport 13.13+), a client is stored only when a user approves it: Umpire records its future id at registration, and `--force` also deletes the records of registrations that expired unapproved (30 days, or `Passport::statelessClientsExpireIn()`).
 
 ```php
 use Illuminate\Support\Facades\Schedule;
@@ -141,6 +141,7 @@ $response = $this->withToken($token)->postJson('/mcp/helpdesk', [
     ],
 ]);
 
+// After laravel/mcp 1.4: 'Tool [issue-refund-tool] was not found in the catalog.'
 $this->assertStringContainsString('Tool [issue-refund-tool] is not available.', $response->streamedContent());
 ```
 

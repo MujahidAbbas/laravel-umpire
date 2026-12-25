@@ -12,14 +12,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
  * Deletes OAuth clients that laravel/mcp created through dynamic client registration, Umpire
- * recorded, and that have no access tokens left and no login in progress. Lists them unless
- * --force is given.
+ * recorded, and that have no access tokens left and no login in progress, and Umpire's records of
+ * registrations that expired before a user approved them. Lists them unless --force is given.
  */
 #[AsCommand(name: 'mcp:purge-clients')]
 class PurgeClientsCommand extends Command
@@ -71,6 +72,7 @@ class PurgeClientsCommand extends Command
 
         if ($count === 0) {
             $this->components->info('No clients to delete.');
+            $this->expired($connection);
 
             return self::SUCCESS;
         }
@@ -82,6 +84,7 @@ class PurgeClientsCommand extends Command
 
         if (! $this->option('force')) {
             $this->line(sprintf('%d %s would be deleted. Run with --force to delete them.', $count, Str::plural('client', $count)));
+            $this->expired($connection);
 
             return self::SUCCESS;
         }
@@ -100,6 +103,8 @@ class PurgeClientsCommand extends Command
         if ($kept > 0) {
             $this->line(sprintf('%d %s received an access token or started a login after the listing and %s kept.', $kept, Str::plural('client', $kept), $kept === 1 ? 'was' : 'were'));
         }
+
+        $this->expired($connection);
 
         return self::SUCCESS;
     }
@@ -134,7 +139,8 @@ class PurgeClientsCommand extends Command
     /**
      * Delete one client, its auth codes and its marker in a single transaction. The client row's
      * DELETE re-checks for tokens and for a login in progress itself, so a client that got a token
-     * or started a login after the listing survives.
+     * or started a login after the listing survives. A stateless client keeps its marker while a
+     * user can still approve its client_id: Passport then stores it again under the same key.
      */
     protected function delete(ConnectionInterface $connection, string $clientId): bool
     {
@@ -157,10 +163,63 @@ class PurgeClientsCommand extends Command
             }
 
             $connection->table($authCodes->getTable())->where('client_id', $clientId)->delete();
-            $connection->table($this->markers())->where('client_id', $clientId)->delete();
+            $connection->table($this->markers())
+                ->where('client_id', $clientId)
+                ->when($this->approvableSince(), fn (Builder $query, Carbon $since): Builder => $query->when(
+                    $this->stateless($clientId),
+                    fn (Builder $query): Builder => $query->where('registered_at', '<', $since),
+                ))
+                ->delete();
 
             return true;
         });
+    }
+
+    /**
+     * Delete, or without --force count, the markers of registrations that expired before a user
+     * approved them. laravel/mcp stores no client for those, so nothing else would remove them.
+     */
+    protected function expired(ConnectionInterface $connection): void
+    {
+        $approvableSince = $this->approvableSince();
+
+        if ($approvableSince === null) {
+            return;
+        }
+
+        $markers = $this->markers();
+        $clients = Passport::client();
+
+        $expired = $connection->table($markers)
+            ->where("{$markers}.registered_at", '<', $approvableSince)
+            ->whereNotExists(fn (Builder $query): Builder => $query->selectRaw('1')
+                ->from($clients->getTable())
+                ->whereColumn($clients->getQualifiedKeyName(), "{$markers}.client_id"));
+
+        $force = (bool) $this->option('force');
+        $count = $force ? $expired->delete() : $expired->count();
+
+        if ($count > 0) {
+            $this->line(sprintf('%d expired registration %s without a client %s.', $count, Str::plural('record', $count), $force ? 'deleted' : 'would be deleted'));
+        }
+    }
+
+    /**
+     * A stateless client registered before this can no longer be approved. Null on Passport before
+     * 13.13, which has no stateless clients.
+     */
+    protected function approvableSince(): ?Carbon
+    {
+        return defined(ClientRepository::class.'::STATELESS_PREFIX')
+            ? Carbon::now()->sub(Passport::statelessClientsExpireIn())
+            : null;
+    }
+
+    protected function stateless(string $clientId): bool
+    {
+        $client = Passport::client();
+
+        return $client->forceFill([$client->getKeyName() => $clientId])->stateless();
     }
 
     /**

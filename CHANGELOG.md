@@ -2,6 +2,10 @@
 
 ## [Unreleased](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.4...main)
 
+- Support for stateless client registration, which laravel/mcp turns on by default after 1.4 (with Passport 13.13 or later): registration stores no client, and Passport stores it when a user approves it. Umpire now records the id the client will be stored under, so `mcp:purge-clients` still finds it. Without this, v1.1.4 tries to record the encrypted `client_id` instead: PostgreSQL refuses it and every registration reports a `QueryException`, MySQL stores a cut-off value, and the purge never finds a new client. Registration itself keeps working.
+- `mcp:purge-clients --unused --force` also deletes Umpire's records of registrations that no user approved, once they can no longer be approved (30 days, or `Passport::statelessClientsExpireIn()`). Without `--force` it prints how many. Which clients it deletes is unchanged. This applies with Passport 13.13 or later.
+- Docs: after laravel/mcp 1.4, a tool that `#[Authorize]` refuses inside `execute_tools` answers "was not found in the catalog", the same as an unknown tool.
+
 ## [v1.1.4](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.3...v1.1.4) - 2026-12-26
 
 - The fail-closed check covers skills, which laravel/mcp added in 1.3. A skill class that carries `#[Authorize]` without enforcing it (the trait is missing, it defines its own `shouldRegister()`, or the attribute is not Umpire's) now throws `AuthorizationNotEnforced` on every request to its server. Until now the attribute was ignored there, and the skill and its files were served to every user. Skills with the trait were already hidden correctly.

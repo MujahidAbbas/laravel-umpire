@@ -104,7 +104,8 @@ user of the MCP request. For a user the Gate denies:
 - a direct `tools/call` fails with JSON-RPC error `-32602` (HTTP 400) and the message
   `Tool [issue-refund-tool] not found.`, as if the tool did not exist;
 - a call through tool search's `execute_tools` returns an error result with the message
-  `Tool [issue-refund-tool] is not available.`
+  `Tool [issue-refund-tool] is not available.` laravel/mcp versions after 1.4 say
+  `Tool [issue-refund-tool] was not found in the catalog.`, as they do for an unknown tool.
 
 The attribute takes the ability first and then any arguments, which reach the Gate as they do
 with the `can` middleware. A class name selects a policy:
@@ -353,6 +354,16 @@ the `mcp.oauth.register` route) in `mcp_registered_clients`. It records by defau
 `umpire.clients.record` to `false` to stop. A failed insert is reported and never breaks the
 registration.
 
+laravel/mcp versions after 1.4, with Passport 13.13 or later, store no client at registration
+unless you set `mcp.stateless_clients` to `false`. Passport stores the client when a user approves
+it. Umpire records the id that client will get, so the purge finds it once it exists. Approved
+clients still pile up: each new registration that a user approves adds one, and it stays after its
+tokens are gone. Clients that ask for a secret are stored at registration, as before.
+
+Umpire's record is one small row for each registration, approved or not. Once a registration can
+no longer be approved (30 days, or `Passport::statelessClientsExpireIn()`), `--force` also
+deletes its row if no client exists for it, and prints how many it deleted.
+
 List what a purge would delete:
 
 ```bash
@@ -391,9 +402,10 @@ Passport's codes expire after ten minutes, so such a client is skipped now and l
 run if the login was abandoned.
 
 Each client is deleted in its own transaction, together with its authorization codes and its
-marker. The delete checks for tokens and for a login in progress again, so a client that
-receives a token or starts a login after the listing is kept. The purge never touches a client
-Umpire did not record: clients made with
+marker. If a user can still approve that registration again, the marker stays until it
+expires, so a client that comes back is still recorded. The delete checks for tokens and for a
+login in progress again, so a client that receives a token or starts a login after the listing
+is kept. The purge never touches a client Umpire did not record: clients made with
 `passport:client`, Passport's personal access client, and anything registered before you
 installed Umpire. It refuses to run unless Passport's clients, tokens and authorization codes
 and the marker table share one database connection.

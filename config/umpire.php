@@ -53,7 +53,7 @@ return [
     | Registered Clients
     |--------------------------------------------------------------------------
     |
-    | Umpire records the id of every OAuth client created through laravel/mcp
+    | Umpire records the id of every OAuth client registered through laravel/mcp
     | dynamic client registration, in a table on Passport's connection. The
     | "mcp:purge-clients --unused" command only ever deletes recorded clients
     | that have no access tokens left and no login in progress. The table
