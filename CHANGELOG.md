@@ -1,6 +1,8 @@
 # Release Notes
 
-## [Unreleased](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.4...main)
+## [Unreleased](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.5...main)
+
+## [v1.1.5](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.4...v1.1.5) - 2026-12-26
 
 - Support for stateless client registration, which laravel/mcp turns on by default after 1.4 (with Passport 13.13 or later): registration stores no client, and Passport stores it when a user approves it. Umpire now records the id the client will be stored under, so `mcp:purge-clients` still finds it. Without this, v1.1.4 tries to record the encrypted `client_id` instead: PostgreSQL refuses it and every registration reports a `QueryException`, MySQL stores a cut-off value, and the purge never finds a new client. Registration itself keeps working.
 - `mcp:purge-clients --unused --force` also deletes Umpire's records of registrations that no user approved, once they can no longer be approved (30 days, or `Passport::statelessClientsExpireIn()`). Without `--force` it prints how many. Which clients it deletes is unchanged. This applies with Passport 13.13 or later.
