@@ -31,10 +31,9 @@ function agent(string $model = Agent::class): Agent|SanctumAgent
 }
 
 /**
- * Issue a real Passport personal access token, so the guard decodes a signed JWT and attaches the
- * same AccessToken attributes an OAuth client's token carries.
+ * Sign and verify Passport's tokens with a key pair made once per process.
  */
-function passportToken(Agent $agent): PersonalAccessTokenResult
+function usePassportKeys(): void
 {
     static $keys = null;
 
@@ -45,6 +44,15 @@ function passportToken(Agent $agent): PersonalAccessTokenResult
     }
 
     config(['passport.private_key' => $keys['private'], 'passport.public_key' => $keys['public']]);
+}
+
+/**
+ * Issue a real Passport personal access token, so the guard decodes a signed JWT and attaches the
+ * same AccessToken attributes an OAuth client's token carries.
+ */
+function passportToken(Agent $agent): PersonalAccessTokenResult
+{
+    usePassportKeys();
 
     app(ClientRepository::class)->createPersonalAccessGrantClient('Help desk', 'users');
 
@@ -58,10 +66,13 @@ function sanctumToken(SanctumAgent $agent): NewAccessToken
 
 /**
  * Register a public client through laravel/mcp's dynamic client registration route, as an MCP
- * client would, and return its id.
+ * client would, and return its id. Its row is stored straight away, as every laravel/mcp up to 1.4
+ * does; StatelessClientTest covers the clients later versions store only once a user approves.
  */
 function registerClient(): string
 {
+    config(['mcp.stateless_clients' => false]);
+
     return test()->postJson(route('mcp.oauth.register'), [
         'client_name' => fake()->company().' Assistant',
         'redirect_uris' => ['https://'.fake()->domainName().'/oauth/callback'],

@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace MujahidAbbas\Umpire\Listeners;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Support\Carbon;
+use Laravel\Passport\ClientRepository;
 use Throwable;
 use UnexpectedValueException;
 
 /**
- * Records each client laravel/mcp creates through dynamic client registration, so the purge can
+ * Records each client laravel/mcp registers through dynamic client registration, so the purge can
  * tell them from clients made any other way: stock Passport stores nothing that marks them.
  *
  * @internal
@@ -24,6 +26,7 @@ class RecordRegisteredClient
         protected Repository $config,
         protected ConnectionResolverInterface $db,
         protected ExceptionHandler $exceptions,
+        protected Container $container,
     ) {}
 
     public function handle(RequestHandled $event): void
@@ -45,6 +48,7 @@ class RecordRegisteredClient
                 throw new UnexpectedValueException('Umpire could not read the client_id of a client registered through mcp.oauth.register.');
             }
 
+            $clientId = $this->storedKey($clientId);
             $connection = $this->config->get('passport.connection');
             $table = $this->config->get('umpire.clients.table');
 
@@ -58,5 +62,28 @@ class RecordRegisteredClient
         } catch (Throwable $exception) {
             $this->exceptions->report($exception);
         }
+    }
+
+    /**
+     * The key of the client's row in Passport's table. A stateless client has no row until a user
+     * approves it, and its client_id is an encrypted payload, not that key. The key is derived
+     * from the payload, so Passport can already tell it at registration.
+     */
+    protected function storedKey(string $clientId): string
+    {
+        // Passport before 13.13 has no stateless clients.
+        if (! defined(ClientRepository::class.'::STATELESS_PREFIX')) {
+            return $clientId;
+        }
+
+        $clients = $this->container->make(ClientRepository::class);
+
+        if (! $clients->isStatelessIdentifier($clientId)) {
+            return $clientId;
+        }
+
+        $key = $clients->findActive($clientId)?->getKey();
+
+        return is_string($key) ? $key : throw new UnexpectedValueException('Umpire could not resolve the key of a stateless client registered through mcp.oauth.register.');
     }
 }
