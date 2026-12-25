@@ -1,6 +1,8 @@
 # Release Notes
 
-## [Unreleased](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.3...main)
+## [Unreleased](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.4...main)
+
+## [v1.1.4](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.3...v1.1.4) - 2026-12-26
 
 - The fail-closed check covers skills, which laravel/mcp added in 1.3. A skill class that carries `#[Authorize]` without enforcing it (the trait is missing, it defines its own `shouldRegister()`, or the attribute is not Umpire's) now throws `AuthorizationNotEnforced` on every request to its server. Until now the attribute was ignored there, and the skill and its files were served to every user. Skills with the trait were already hidden correctly.
 - After this upgrade, a server with one of these mistakes fails every MCP request (HTTP 500) until the skill is fixed.
