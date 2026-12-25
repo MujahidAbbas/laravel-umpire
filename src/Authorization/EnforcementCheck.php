@@ -12,8 +12,8 @@ use ReflectionClass;
 use ReflectionMethod;
 
 /**
- * Fails closed when a tool, resource or prompt declares #[Authorize] but its shouldRegister() is
- * not the one from AuthorizesWithGate: laravel/mcp only calls shouldRegister(), so the attribute
+ * Fails closed when a tool, resource, prompt or skill declares #[Authorize] but its
+ * shouldRegister() is not the one from AuthorizesWithGate: laravel/mcp only calls shouldRegister(), so the attribute
  * alone protects nothing, and a class's own shouldRegister() silently replaces the trait's. Also
  * fails closed on an #[Authorize] the trait never reads: another class of that name, or Umpire's
  * declared on a method or a trait.

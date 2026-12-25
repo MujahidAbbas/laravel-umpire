@@ -2,6 +2,10 @@
 
 ## [Unreleased](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.3...main)
 
+- The fail-closed check covers skills, which laravel/mcp added in 1.3. A skill class that carries `#[Authorize]` without enforcing it (the trait is missing, it defines its own `shouldRegister()`, or the attribute is not Umpire's) now throws `AuthorizationNotEnforced` on every request to its server. Until now the attribute was ignored there, and the skill and its files were served to every user. Skills with the trait were already hidden correctly.
+- After this upgrade, a server with one of these mistakes fails every MCP request (HTTP 500) until the skill is fixed.
+- Docs: how to protect a skill, and why one registered by its folder or built with `Skill::make()` cannot carry the attribute.
+
 ## [v1.1.3](https://github.com/MujahidAbbas/laravel-umpire/compare/v1.1.2...v1.1.3) - 2026-11-15
 
 - A negative integer in `umpire.audit.retention_days` now makes `model:prune` fail and delete nothing. Until now it put the cutoff in the future, so a value such as `-1` deleted every audit row. `null` keeps every row, and `0` still deletes every row already written.

@@ -44,7 +44,7 @@ class UmpireServiceProvider extends ServiceProvider
 
         // Every MCP request resolves exactly one Method (tools/list, resources/read, prompts/get,
         // ping...), after the server's boot(). Refuse it if an #[Authorize] on any of the server's
-        // tools, resources or prompts would not be enforced.
+        // tools, resources, prompts or skills would not be enforced.
         $this->app->afterResolving(Method::class, function (Method $method, Container $app): void {
             $app->make(EnforcementCheck::class)->verify($app->make(ToolCallInterceptor::class)->primitiveClassesFor($app));
         });

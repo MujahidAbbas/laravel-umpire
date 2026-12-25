@@ -1,6 +1,6 @@
 ---
 name: umpire-development
-description: "Sets up and works with Umpire for Laravel (mujahidabbas/laravel-umpire) on laravel/mcp servers. Activates when restricting MCP tools, resources or prompts to some users with Gate abilities or policies; adding #[Authorize] or AuthorizesWithGate to a tool, resource or prompt, or #[Redact] to a tool; listening for InvokingTool, ToolInvoked or ToolFailed; enabling, querying, pruning or tenant-scoping the mcp_tool_calls audit table or the ToolCall model; cleaning up OAuth clients left by MCP dynamic client registration with mcp:purge-clients; writing tests for protected or audited tools; or debugging AuthorizationNotEnforced, ToolCannotBeAudited, a tool, resource or prompt missing from its list, or a QueryException on /oauth/register."
+description: "Sets up and works with Umpire for Laravel (mujahidabbas/laravel-umpire) on laravel/mcp servers. Activates when restricting MCP tools, resources, prompts or skills to some users with Gate abilities or policies; adding #[Authorize] or AuthorizesWithGate to a tool, resource or prompt, or #[Redact] to a tool; listening for InvokingTool, ToolInvoked or ToolFailed; enabling, querying, pruning or tenant-scoping the mcp_tool_calls audit table or the ToolCall model; cleaning up OAuth clients left by MCP dynamic client registration with mcp:purge-clients; writing tests for protected or audited tools; or debugging AuthorizationNotEnforced, ToolCannotBeAudited, a tool, resource or prompt missing from its list, or a QueryException on /oauth/register."
 license: MIT
 ---
 # Umpire for Laravel
@@ -45,8 +45,9 @@ class IssueRefundTool extends Tool
 - Repeat the attribute to require several abilities; all must pass. Attributes on parent classes apply to subclasses.
 - A guest is denied unless the gate or policy accepts a nullable user.
 - A denied user does not see the tool in `tools/list` or `search_tools`. A direct call fails with JSON-RPC `-32602` `Tool [issue-refund-tool] not found.`; through `execute_tools` it is an error result `Tool [issue-refund-tool] is not available.`
-- Do not add a `shouldRegister()` to a tool, resource or prompt with `#[Authorize]`. Umpire compares the method with the trait's and throws `AuthorizationNotEnforced` on every request to that server when they differ. If a class needs custom logic, remove `#[Authorize]` and check the Gate in your own `shouldRegister()`.
+- Do not add a `shouldRegister()` to a tool, resource, prompt or skill with `#[Authorize]`. Umpire compares the method with the trait's and throws `AuthorizationNotEnforced` on every request to that server when they differ. If a class needs custom logic, remove `#[Authorize]` and check the Gate in your own `shouldRegister()`.
 - The same attribute and trait protect a resource, a resource template or a prompt. A denied user does not see it in `resources/list`, `resources/templates/list` or `prompts/list`. `resources/read` fails with JSON-RPC `-32602` `Resource [<uri>] not found.`, naming the URI the client asked for, and `prompts/get` with `Prompt [<name>] not found.`. Tool-call events and the audit table cover tools only.
+- They also protect a skill (laravel/mcp 1.3 or later) written as a class that extends `Laravel\Mcp\Server\Skill`. A denied user does not see it in `skills/list` or `resources/list`, and `skills/get` and `resources/read` fail with `-32602`, supporting files included. A skill registered by its folder or built with `Skill::make()` has no class for the attribute and is readable by every user, so write a class to protect it.
 - laravel/mcp looks for a static resource before it tries the templates, so a template whose pattern matches a hidden resource's URI answers for it. Give a protected resource a URI no template matches.
 
 ## Observe tool calls
@@ -143,11 +144,11 @@ $response = $this->withToken($token)->postJson('/mcp/helpdesk', [
 $this->assertStringContainsString('Tool [issue-refund-tool] is not available.', $response->streamedContent());
 ```
 
-A misconfigured `#[Authorize]` tool, resource or prompt makes these helpers throw `AuthorizationNotEnforced`, so any test of the server catches it.
+A misconfigured `#[Authorize]` tool, resource, prompt or skill makes these helpers throw `AuthorizationNotEnforced`, so any test of the server catches it.
 
 ## Troubleshooting
 
-- `AuthorizationNotEnforced`: the named tool, resource or prompt has `#[Authorize]` but lacks `AuthorizesWithGate`, or it (or a parent or subclass) defines `shouldRegister()`, or its `#[Authorize]` is not Umpire's (a missing `use MujahidAbbas\Umpire\Attributes\Authorize;` line, or Laravel's controller attribute), or sits on a method or a trait. The message names which. Fix the class; the server fails every request until then.
+- `AuthorizationNotEnforced`: the named tool, resource, prompt or skill has `#[Authorize]` but lacks `AuthorizesWithGate`, or it (or a parent or subclass) defines `shouldRegister()`, or its `#[Authorize]` is not Umpire's (a missing `use MujahidAbbas\Umpire\Attributes\Authorize;` line, or Laravel's controller attribute), or sits on a method or a trait. The message names which. Fix the class; the server fails every request until then.
 - `ToolCannotBeAudited`: something binds the tool's `handle()` with `bindMethod()`. Remove that binding.
 - A tool, resource or prompt missing for a user who should see it: check the Gate ability or policy for that user, including a guest (`null` user).
 - `QueryException` on `/oauth/register`: the `mcp_registered_clients` table is missing. Publish and run the migrations, or set `umpire.clients.record` to `false`. Registration still succeeds.

@@ -160,11 +160,41 @@ For a user the Gate denies:
 The tool-call events and the audit table cover tools only: reading a resource or getting a prompt
 dispatches no event.
 
+### Skills
+
+laravel/mcp 1.3 added [skills](https://laravel.com/docs/13.x/mcp#skills). The attribute and the trait
+protect a skill class too:
+
+```php
+namespace App\Mcp\Skills;
+
+use Laravel\Mcp\Server\Skill;
+use MujahidAbbas\Umpire\Attributes\Authorize;
+use MujahidAbbas\Umpire\Concerns\AuthorizesWithGate;
+
+#[Authorize('issue-refunds')]
+class RefundSteps extends Skill
+{
+    use AuthorizesWithGate;
+
+    public function path(): string
+    {
+        return 'skills/refund-steps';
+    }
+}
+```
+
+For a user the Gate denies, the skill is missing from `skills/list` and `resources/list`, and
+`skills/get` and `resources/read` fail with `-32602` (HTTP 400), for its supporting files too.
+
+A skill registered by its folder (`'skills/refund-steps'`) or built with `Skill::make()` has no
+class to put the attribute on, so every user can read it. Write a class to protect one.
+
 ### Fail closed
 
 The attribute does nothing without the trait, because laravel/mcp only ever calls
-`shouldRegister()`. So on every MCP request Umpire checks the server's tools, resources and
-prompts. When one has `#[Authorize]` and its `shouldRegister()` is not the trait's (the trait is
+`shouldRegister()`. So on every MCP request Umpire checks the server's tools, resources,
+prompts and skills. When one has `#[Authorize]` and its `shouldRegister()` is not the trait's (the trait is
 missing, or the class or a subclass defines its own), Umpire throws
 `MujahidAbbas\Umpire\Exceptions\AuthorizationNotEnforced`. Every request to that server then
 fails with HTTP 500 and the exception is reported, until the class is fixed. With `app.debug`
@@ -394,8 +424,8 @@ Without `appendOutputTo()` (or `sendOutputTo()`), the scheduler sends the comman
 
 ## Limitations
 
-- **Where Umpire looks for tools, resources and prompts.** Umpire finds them in the server's
-  `$tools`, `$resources` and `$prompts` properties, including those added in `boot()`. It does
+- **Where Umpire looks for tools, resources, prompts and skills.** Umpire finds them in the
+  server's `$tools`, `$resources`, `$prompts` and `$skills` properties, including those added in `boot()`. It does
   not see any supplied by an overridden `createContext()`, or calls handled by a custom
   `tools/call` method that does not extend laravel/mcp's `CallTool`. Both the audit and the
   `#[Authorize]` check share this limit.
@@ -404,7 +434,7 @@ Without `appendOutputTo()` (or `sendOutputTo()`), the scheduler sends the comman
   yourself with `new` gets neither the fail-closed check nor the tool-call events and audit
   rows.
 - **Local servers have no user.** A server registered with `Mcp::local()` runs over stdio with
-  no authenticated user unless your app sets one. Every tool, resource and prompt with
+  no authenticated user unless your app sets one. Every tool, resource, prompt and skill with
   `#[Authorize]` is hidden there, unless its gate or policy accepts a guest (a nullable user).
 - **Your own binding on `handle()`.** Umpire audits a tool through a container method binding
   on its `handle()`. If a tool already has one when Umpire binds, Umpire refuses every tool call

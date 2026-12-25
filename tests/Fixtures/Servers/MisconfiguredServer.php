@@ -8,12 +8,13 @@ use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Prompt;
 use Laravel\Mcp\Server\Resource as McpResource;
+use Laravel\Mcp\Server\Skill;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\ToolSearch;
 use MujahidAbbas\Umpire\Tests\Fixtures\Tools\LookupTicketTool;
 
 /**
- * Adds the tool, resource or prompt a test names in boot(); the tool directly or inside a
+ * Adds the tool, resource, prompt or skill a test names in boot(); the tool directly or inside a
  * ToolSearch catalog. Tests reset the static properties after each run.
  */
 #[Name('Helpdesk misconfigured')]
@@ -38,6 +39,11 @@ class MisconfiguredServer extends Server
      */
     public static ?string $prompt = null;
 
+    /**
+     * @var Skill|class-string<Skill>|null
+     */
+    public static Skill|string|null $skill = null;
+
     protected array $tools = [
         LookupTicketTool::class,
     ];
@@ -50,6 +56,10 @@ class MisconfiguredServer extends Server
 
         if (static::$prompt !== null) {
             $this->prompts[] = static::$prompt;
+        }
+
+        if (static::$skill !== null) {
+            $this->skills[] = static::$skill;
         }
 
         if (static::$tool === null) {

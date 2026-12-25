@@ -17,6 +17,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Primitive;
+use Laravel\Mcp\Server\Skill;
 use Laravel\Mcp\Server\Tool;
 use MujahidAbbas\Umpire\Attributes\Redact;
 use MujahidAbbas\Umpire\Events\InvokingTool;
@@ -113,7 +114,7 @@ class ToolCallInterceptor
     }
 
     /**
-     * The tool, resource and prompt classes of the server that will handle the current request,
+     * The tool, resource, prompt and skill classes of the server that will handle the current request,
      * including those added in boot(), or none when no server has been resolved in this container.
      *
      * @return list<string>
@@ -130,6 +131,7 @@ class ToolCallInterceptor
             ...$this->toolClasses($server),
             ...$this->classesIn($server, 'resources'),
             ...$this->classesIn($server, 'prompts'),
+            ...$this->skillClasses($server),
         ]));
     }
 
@@ -144,6 +146,26 @@ class ToolCallInterceptor
         $primitives = (new ReflectionProperty(Server::class, $property))->getValue($server);
 
         return array_values(array_map(fn (Primitive|string $primitive): string => is_string($primitive) ? $primitive : $primitive::class, $primitives));
+    }
+
+    /**
+     * Read the classes from the server's $skills, which laravel/mcp has from 1.3. A skill registered
+     * by its folder has no class, so nothing can carry an attribute.
+     *
+     * @return list<string>
+     */
+    protected function skillClasses(Server $server): array
+    {
+        if (! property_exists(Server::class, 'skills')) {
+            return [];
+        }
+
+        /** @var array<int, Skill|string> $skills */
+        $skills = (new ReflectionProperty(Server::class, 'skills'))->getValue($server);
+
+        $classes = array_map(fn (Skill|string $skill): string => is_string($skill) ? $skill : $skill::class, $skills);
+
+        return array_values(array_filter($classes, fn (string $class): bool => is_subclass_of($class, Skill::class)));
     }
 
     /**
